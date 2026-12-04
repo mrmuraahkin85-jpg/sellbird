@@ -679,6 +679,34 @@ MIGRATIONS: list[str] = [
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, approved_at TIMESTAMP, posted_at TIMESTAMP);
     CREATE INDEX IF NOT EXISTS idx_social_posts_status ON social_posts(status, created_at);
     """,
+    # ── v24: Telegram (sellbird.telegram_channel) ──
+    # telegram_chats: everyone who pressed Start in your bot, and the person
+    # their link was made for. telegram_messages: what was said both ways.
+    # telegram_drafts: messages Sellbird wrote for you to send by hand from
+    # your own Telegram, and what became of them. telegram_notified: what
+    # the bot already told you about, so nothing is announced twice.
+    """
+    CREATE TABLE IF NOT EXISTS telegram_chats (chat_id INTEGER PRIMARY KEY,
+      prospect_id TEXT DEFAULT '', lead_id TEXT DEFAULT '', username TEXT DEFAULT '',
+      name TEXT DEFAULT '', language TEXT DEFAULT '', status TEXT DEFAULT 'active',
+      started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, last_message_at TIMESTAMP);
+    CREATE INDEX IF NOT EXISTS idx_telegram_chats_prospect ON telegram_chats(prospect_id);
+    CREATE TABLE IF NOT EXISTS telegram_messages (id TEXT PRIMARY KEY, chat_id INTEGER NOT NULL,
+      prospect_id TEXT DEFAULT '', direction TEXT NOT NULL, text TEXT DEFAULT '',
+      owner_message_id INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+    CREATE INDEX IF NOT EXISTS idx_telegram_messages_chat ON telegram_messages(chat_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_telegram_messages_owner ON telegram_messages(owner_message_id);
+    CREATE TABLE IF NOT EXISTS telegram_drafts (id TEXT PRIMARY KEY, company_id TEXT DEFAULT '',
+      prospect_id TEXT DEFAULT '', company TEXT DEFAULT '', person TEXT DEFAULT '',
+      phone TEXT NOT NULL, language TEXT DEFAULT '', body TEXT NOT NULL,
+      status TEXT DEFAULT 'pending', note TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP, sent_at TIMESTAMP);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_telegram_drafts_company ON telegram_drafts(company_id)
+      WHERE company_id != '';
+    CREATE INDEX IF NOT EXISTS idx_telegram_drafts_status ON telegram_drafts(status, created_at);
+    CREATE TABLE IF NOT EXISTS telegram_notified (kind TEXT NOT NULL, ref_id TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (kind, ref_id));
+    """,
 ]
 
 # The deal on a person (set_deal) and the agent's request log.

@@ -37,6 +37,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from sellbird.brain import Brain
+from sellbird import locale_cis
 from sellbird.collectors import people as people_mod
 from sellbird.collectors.discover import site_name_from_html
 from sellbird.collectors.profile import _reads_like_title, fold_accents, looks_like_challenge
@@ -1483,6 +1484,9 @@ Respond ONLY with the JSON array."""
         home_url = str(getattr(home, "url", "") or base)
         site["base"] = base
         site["pages"].append((home_url, home_text))
+        # Russian, Uzbek or English: the language the Writer will write in.
+        site["language"] = await locale_cis.remember_site_language(
+            getattr(self, "state", None), key, home_text)
         norm = people_mod._norm_url
         seen = {norm(home_url), norm(base)}
         site["tried"] |= seen

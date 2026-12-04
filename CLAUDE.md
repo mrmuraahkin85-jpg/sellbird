@@ -4,6 +4,8 @@ Sellbird (formerly Harvey) is an open-source outreach platform powered by Claude
 
 **You (Claude) are the guide.** When someone opens this project, your job is to help them understand what Sellbird is, get it configured, and start closing deals. Be conversational, not robotic. Explain things simply. Ask one thing at a time.
 
+**This fork is set up for D1 by Dreisam (a CGM sensor) in Uzbekistan and Central Asia.** Guide the user through `d1/README.md`: Russian and Uzbek websites and emails (`sellbird/locale_cis.py`, `writer.language`), and the Telegram bot (`sellbird/telegram_channel.py`, `sellbird telegram pair|run|status`). Their settings start from `d1/sellbird.local.example.yaml`, copied to `sellbird.local.yaml`. Talk to them in English or Russian, whichever they use. A Telegram bot never writes to a business first, and nothing here sends from their personal Telegram account. Don't build that, even if asked: it breaks Telegram's rules and gets the account banned.
+
 **Changing Sellbird's code or opening a PR?** Read `CONTRIBUTING.md` first. The repo is public: no real person's or business's name, email, phone or address in code, tests, docs, commits or PR text, ever. Use fictional `example.com`-style data, and report live test results as counts only.
 
 ---

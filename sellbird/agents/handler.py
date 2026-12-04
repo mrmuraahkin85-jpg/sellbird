@@ -23,6 +23,7 @@ from sellbird.config import (
 from sellbird.form_mail import is_form_notification
 from sellbird.gate import autopilot_review, do_not_contact_match, pre_send_check
 from sellbird.email_style import style_problems, tidy
+from sellbird import locale_cis
 from sellbird.humanize import humanize, humanizer_enabled
 from sellbird.integrations.instantly import InstantlyClient
 from sellbird.integrations.mail_provider import (
@@ -455,6 +456,12 @@ def _opt_out_reason(their_text: str, own_words: str) -> dict | None:
     if m:
         return {"rule": "phrase", "matched": m.group(0),
                 "why": f'Their reply contains "{m.group(0)}".'}
+    # Russian and Uzbek ("Не пишите мне больше", "Boshqa yozmang").
+    for text in (their_text, own_words):
+        cis = locale_cis.opt_out(_MOBILE_SIGNATURE_RE.sub("", text or ""))
+        if cis:
+            return {"rule": "phrase", "matched": cis,
+                    "why": f'Their reply contains "{cis}".'}
     for line in their_text.split("\n"):
         line = _flat(line)
         m = (SPANISH_NO_THANKS_RE.search(_no_accents(line))

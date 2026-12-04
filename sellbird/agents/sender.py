@@ -22,7 +22,7 @@ from sellbird.config import (
     SellbirdConfig, EnvConfig, cold_daily_cap, compliance_footer_lines, compliance_notice,
     compliance_of, live_do_not_contact, operator_timezone, send_window_of,
 )
-from sellbird import extensions
+from sellbird import extensions, locale_cis, telegram_channel
 from sellbird.gate import autopilot_review, do_not_contact_match, pre_send_check
 from sellbird.send_hooks import NO_HEADERS_HOLD, SendCheck, SendHookError, extra_headers, first_verdict
 from sellbird.send_window import in_window, next_send_time, recipient_country, recipient_zone
@@ -603,6 +603,14 @@ class Sender:
             )
             return
 
+        # The Telegram bot's name and link key, for each person's own link.
+        self._telegram = None
+        tg = getattr(self.config, "telegram", None)
+        if tg is not None and tg.enabled and tg.link_in_email:
+            username = await telegram_channel.bot_username(self.state)
+            if username:
+                self._telegram = (username, await telegram_channel.link_secret(self.state))
+
         # Read once, before staging, so a new thread only goes to an inbox
         # that can send, and each pick sees the threads assigned before it.
         self.inboxes = await self._load_inboxes()
@@ -742,12 +750,20 @@ class Sender:
                 details={"campaign": campaign.name, "staged": staged, "mode": mode},
             )
 
-    def _with_footer(self, body: str) -> str:
-        """A cold email as it leaves: the postal address and opt-out line
-        underneath (CAN-SPAM). Added at send time, so a changed address
-        applies to mail already queued; not added again when the body already
-        ends with it."""
-        footer = "\n".join(compliance_footer_lines(self.config))
+    def _with_footer(self, body: str, prospect_id: str = "") -> str:
+        """A cold email as it leaves: the person's Telegram link (when the
+        bot is on), then the postal address and opt-out line underneath
+        (CAN-SPAM), in the email's language. Added at send time, so a changed
+        address applies to mail already queued; not added again when the
+        body already ends with it."""
+        lines = compliance_footer_lines(self.config, locale_cis.text_language(body))
+        telegram = ""
+        if prospect_id and getattr(self, "_telegram", None):
+            username, secret = self._telegram
+            telegram = telegram_channel.email_link_line(self.config, username, prospect_id, secret, body)
+        footer = "\n".join(lines)
+        if telegram:
+            footer = telegram + ("\n\n" + footer if footer else "")
         if not footer or body.rstrip().endswith(footer):
             return body
         return body.rstrip() + "\n\n" + footer
@@ -755,7 +771,7 @@ class Sender:
     def _outgoing_body(self, item: dict) -> str:
         """The exact body that goes out: cold email gets the footer, replies don't."""
         if item["kind"] == "sequence":
-            return self._with_footer(item["body"])
+            return self._with_footer(item["body"], item.get("prospect_id") or "")
         return item["body"]
 
     async def _follow_up_order(self, item: dict, prospect=None) -> str | tuple[str, str] | None:

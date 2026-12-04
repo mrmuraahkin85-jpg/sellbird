@@ -213,6 +213,9 @@ _FORMER = re.compile(
 
 
 def is_owner_title(title: str) -> bool:
+    from sellbird import locale_cis
+    if locale_cis.is_owner_title(title):
+        return True
     title = fold_accents((title or "").strip())
     if not title or _SUBORDINATE.search(title) or _FORMER.search(title):
         return False
@@ -263,6 +266,10 @@ def title_matches(title: str, targets, owner: bool = False) -> bool:
 
 def owner_rank(title: str, owner: bool = False) -> int:
     """How surely this title is the decision maker (higher first)."""
+    from sellbird import locale_cis
+    cis_rank = locale_cis.owner_rank(title)
+    if cis_rank is not None:
+        return max(cis_rank, 90) if owner and cis_rank < 90 else cis_rank
     low = fold_accents(title or "").lower()
     if is_owner_title(title):
         if re.search(r"\b(?:co-?owner|owner|proprietor|co-?proprietaire|proprietaire)\b", low):
@@ -806,6 +813,7 @@ def find_people(pages: list[tuple[str, str]], domain: str, site_name: str = "") 
     ("Founded by Owen Whitlock in the 1970s") when the site also lists a
     current owner.
     """
+    from sellbird import locale_cis
     from sellbird.collectors.profile import ProfileCollector
 
     detect = ProfileCollector(state=None).detect_people
@@ -817,6 +825,8 @@ def find_people(pages: list[tuple[str, str]], domain: str, site_name: str = "") 
                   evidence_url=url) for p in detect(html, domain=domain, site_name=site_name)],
             people_from_schema(html, url=url),
             people_from_prose(html, domain, site_name, url=url),
+            # Russian and Uzbek pages: "Главный врач: Иванова Мария Петровна".
+            locale_cis.people_from_cis(html, url=url),
         ]
         for batch in batches:
             for p in batch:
@@ -864,15 +874,19 @@ def find_people(pages: list[tuple[str, str]], domain: str, site_name: str = "") 
 
 # ── which pages to read ──────────────────────────────────────────────────
 
+from sellbird.locale_cis import LINK_CONTACT as _CIS_CONTACT, LINK_TEAM as _CIS_TEAM  # noqa: E402
+
 _LINK_WEIGHTS = (
     (3, r"team|meet|leadership|staff|people|doctors?|dentists?|attorneys?|"
         r"lawyers?|physicians?|providers?|owners?|founders?|principals?|partners|who-?we-?are|bios?|"
         # French (Québec), accents folded: équipe, direction, qui sommes-nous
         r"equipe|direction|dirigeants|personnel|proprietaires?|fondat(?:eurs?|rices?)|"
-        r"qui[- ]sommes[- ]nous|rencontrez[- ]\w+"),
+        r"qui[- ]sommes[- ]nous|rencontrez[- ]\w+|"
+        # Russian and Uzbek (sellbird.locale_cis): komanda, vrachi, shifokorlar
+        + _CIS_TEAM),
     (2, r"about|story|history|company|firm|practice|family|"
         r"a[- ]propos|apropos|histoire|entreprise|compagnie|famille"),
-    (1, r"contact|nous[- ]joindre|joindre|coordonnees"),
+    (1, r"contact|nous[- ]joindre|joindre|coordonnees|" + _CIS_CONTACT),
 )
 # A keyword counts in a whole path segment ("/our-team/", "/attorneys/",
 # "/meet-the-dentists.html") or a short menu label ("Meet the Team") — not

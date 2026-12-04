@@ -99,7 +99,10 @@ def _clean_domain(domain: str) -> str:
 
 
 def _clean_name_part(value: str) -> str:
-    return re.sub(r"[^a-z]", "", (value or "").lower())
+    # Cyrillic names ("Иванова") are transliterated first: an address is
+    # Latin ("ivanova@"), and Uzbek apostrophes ("Oʻtkir") are dropped.
+    from sellbird.locale_cis import ascii_name_part
+    return ascii_name_part(value)
 
 
 def build_email(pattern: str, first: str, last: str, domain: str) -> str:

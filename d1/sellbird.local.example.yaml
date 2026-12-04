@@ -1,0 +1,146 @@
+# D1 by Dreisam: Sellbird set up for Uzbekistan and Central Asia.
+#
+# Copy this file to sellbird.local.yaml in the Sellbird folder and fill in
+# every line marked FILL IN. sellbird.local.yaml is gitignored, so your name,
+# address and email never reach GitHub. Keep them out of this example file:
+# the repository can be public.
+#
+#   cp d1/sellbird.local.example.yaml sellbird.local.yaml
+#
+# Then see d1/README.md for the order to run things in.
+
+persona:
+  name: "FILL IN"                       # the name your emails and Telegram messages are signed with
+  company: "D1 by Dreisam"
+  role: "Business Development"
+  email: "FILL IN"                      # the sending mailbox, on a SEPARATE domain (not dreisamcis.com)
+  linkedin: ""
+  tone: "polite, short, factual, like a person writing to a colleague"
+
+product:
+  name: "D1 by Dreisam"
+  description: >-
+    D1 is a continuous glucose monitoring (CGM) sensor. It shows glucose levels
+    in real time on a smartphone (iOS and Android app), without frequent finger
+    pricks. For general monitoring; not for medical diagnosis.
+  pricing: ""                           # FILL IN: retail price, and your dealer or clinic price
+  key_benefits:
+    - "Up to 14 days of wear per sensor"
+    - "A reading every 3 minutes, sent to the phone"
+    - "No finger pricks for daily monitoring"
+    - "Small (22 x 22 x 4 mm) and water resistant (IP27)"
+    - "Range 2 to 30 mmol/L; app in Uzbek and Russian"
+  objection_responses:
+    "too expensive": "Understood. One sensor lasts 14 days, so it replaces two weeks of test strips and lancets. Happy to send the per-day cost next to strips."
+    "already have a solution": "Makes sense. Many clinics keep strips for spot checks and use a CGM for patients who need the full day. Would a comparison help?"
+    "not interested": "No problem, thank you for answering. I won't write again."
+  offer:
+    primary: "D1 sensors for clinics, pharmacies and clubs, at a partner price"
+    # The one free, useful thing your first email offers. Decide it yourself;
+    # Sellbird only offers what is written here. Ideas:
+    #   "2 free sensors so your doctors can try D1 with patients"
+    #   "a 20-minute demo at your clinic, sensor and app included"
+    #   "a partner price sheet for pharmacies"
+    entry: ""                           # FILL IN
+    goal: "book_call"
+    booking_method: "ask_preference"
+    booking_url: ""
+    meeting_duration: "20 minutes"
+    meeting_owner: ""                   # FILL IN: who meets them
+
+icp:
+  # Each line is one search in every city below. OpenStreetMap (free) knows
+  # these words. Distributors in other countries need a web search provider:
+  # see d1/README.md, "Regional distributors".
+  industries:
+    - "клиника"
+    - "аптека"
+    - "фитнес"
+    - "спортивное питание"
+  company_size: "1-200 employees"
+  # Who decides. Russian and Uzbek titles are understood ("Главный врач",
+  # "Bosh shifokor", "Директор", "Asoschisi", "Заведующая аптекой").
+  titles:
+    - "Главный врач"
+    - "Директор"
+    - "Owner"
+    - "Заведующий"
+    - "Управляющий"
+  geography:
+    - "Ташкент"
+    - "Самарканд"
+    - "Бухара"
+    - "Андижан"
+    - "Фергана"
+    - "Наманган"
+  geo_coordinates:
+    "Ташкент": "41.3111,69.2797,20"
+    "Самарканд": "39.6542,66.9597,12"
+    "Бухара": "39.7681,64.4556,10"
+    "Андижан": "40.7821,72.3442,10"
+    "Фергана": "40.3864,71.7864,10"
+    "Наманган": "41.0011,71.6683,10"
+    # For regional searches (use with --city):
+    "Алматы": "43.2389,76.8897,20"
+    "Астана": "51.1694,71.4491,15"
+    "Бишкек": "42.8746,74.5698,15"
+    "Душанбе": "38.5598,68.7870,15"
+  hiring_signals: []
+
+channels:
+  email:
+    enabled: true
+    provider: "gmail"
+    max_daily_sends: 30
+    require_approval: true              # every email waits for you (dashboard or Telegram)
+    # Your own sites. t.me must be here for the Telegram link in each email,
+    # or autopilot holds those emails for a look.
+    link_domains: ["dreisamcis.com", "t.me"]
+    send_to_risky: false
+    max_bounce_rate: 0.05
+    warmup:
+      start_date: ""                    # FILL IN when warmup starts (YYYY-MM-DD)
+      min_days: 14
+      start_sends: 5
+      daily_increase: 3
+    send_window:
+      start: "09:00"
+      end: "18:00"
+      weekdays_only: true
+      recipient_timezone: true
+  linkedin:
+    enabled: false
+
+usage:
+  max_daily_claude_percent: 80
+  heartbeat_interval_minutes: 15
+  quiet_hours:
+    start: "22:00"
+    end: "07:00"
+    timezone: "Asia/Tashkent"
+
+writer:
+  # "auto": each email in the language of the business's own website
+  # (Russian, Uzbek Latin or Uzbek Cyrillic; English otherwise).
+  language: "auto"
+  sequence_length: 3
+
+compliance:
+  postal_address: ""                    # FILL IN: your office address
+  opt_out_line: "Not interested? Just let me know and I won't email you again."
+  opt_out_lines:
+    ru: "Если не актуально, просто ответьте, и я больше не напишу."
+    uz: "Agar dolzarb bo'lmasa, javob yozing, boshqa yozmayman."
+    uz-cyrl: "Агар долзарб бўлмаса, жавоб ёзинг, бошқа ёзмайман."
+  do_not_contact: []                    # your current customers and partners, by domain
+
+telegram:
+  enabled: true
+  owner_chat_ids: []                    # filled by `sellbird telegram pair`
+  approve_from_telegram: true
+  link_in_email: true
+  manual_drafts_per_day: 10             # Telegram messages written for you to send yourself
+  default_country_code: "998"
+  quiet_hours:
+    start: "22:00"
+    end: "08:00"

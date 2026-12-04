@@ -663,6 +663,11 @@ def cmd_discover(args):
             raise SystemExit(1)
 
         config = load_config()
+        # --term: search these instead of icp.industries, this run only.
+        terms = [t.strip() for t in (getattr(args, "term", "") or "").split(";") if t.strip()]
+        if terms:
+            config = config.model_copy(deep=True)
+            config.icp.industries = terms
         state = StateManager()
         await state.init_db()
 
@@ -1306,6 +1311,69 @@ def cmd_social(args):
     print("  Sellbird posts nothing itself. See docs/social.md.\n")
 
 
+def cmd_telegram(args):
+    """Your Telegram bot: status, pairing your own chat, running it, drafts."""
+    from sellbird import telegram_channel as tc
+    from sellbird.brain import Brain
+    from sellbird.config import load_config, load_env
+    from sellbird.state import StateManager
+
+    config = load_config()
+    env = load_env()
+    action = args.telegram_action
+
+    async def _run():
+        state = StateManager()
+        await state.init_db()
+        channel = tc.TelegramChannel(state, config, env)
+        if action == "status":
+            owners = await tc.owner_ids(state, config)
+            print()
+            print(f"  Telegram:        {'on' if config.telegram.enabled else 'off (telegram.enabled: false)'}")
+            print(f"  Bot token:       {'set' if env.telegram_bot_token else 'missing (TELEGRAM_BOT_TOKEN in .env)'}")
+            name = await tc.bot_username(state)
+            print(f"  Bot:             {'@' + name if name else 'not seen yet (run sellbird telegram run)'}")
+            print(f"  Your chat:       {'paired' if owners else 'not paired (sellbird telegram pair)'}")
+            print(f"  Link in emails:  {'on' if config.telegram.link_in_email else 'off'}")
+            c = await tc.TelegramStore(state).counts()
+            print(f"  To send by hand: {c['drafts_pending']} waiting, {c['drafts_sent']} sent, "
+                  f"{c['drafts_replied']} replied, {c['drafts_meeting']} meetings")
+            print(f"  Opened the bot:  {c['chats']} ({c['chats_from_email']} from your emails)\n")
+            return
+        if not env.telegram_bot_token:
+            print("\n  Put your bot's token in .env as TELEGRAM_BOT_TOKEN first (from @BotFather).\n")
+            sys.exit(1)
+        if action == "pair":
+            me = await channel.start()
+            code = await tc.new_pair_code(state)
+            print(f"\n  In Telegram, open https://t.me/{me.get('username')}?start=pair-{code}")
+            print("  and press Start (or send the bot: /start pair-" + code + ").")
+            print(f"  The code works once, for {tc.PAIR_MINUTES} minutes. Then run: sellbird telegram run\n")
+            return
+        if action == "drafts":
+            rows = await channel.store.drafts(limit=args.limit)
+            if not rows:
+                print("\n  No Telegram messages drafted yet.\n")
+                return
+            print()
+            for d in rows:
+                who = " · ".join(x for x in (d["person"], d["company"]) if x)
+                print(f"  {str(d['created_at'])[:16]}  {d['status']:<8} {d['phone']:<14} {who[:50]}")
+            print()
+            return
+        if not config.telegram.enabled:
+            print("\n  Turn it on first: telegram: {enabled: true} in your config file.\n")
+            sys.exit(1)
+        channel.brain = Brain(state, config.brain)
+        me = await channel.start()
+        if not await tc.owner_ids(state, config):
+            print("\n  No chat is paired yet: run `sellbird telegram pair` first, or nobody gets the alerts.")
+        print(f"\n  Telegram bot @{me.get('username')} is running. Ctrl+C stops it.\n")
+        await channel.run_forever(once=action == "once")
+
+    asyncio.run(_run())
+
+
 def cmd_recommended(args):
     """The service Sellbird recommends for each job, with its link."""
     from sellbird import recommended
@@ -1438,6 +1506,9 @@ def main():
     sub.add_argument("--city", default="",
                      help='Semicolon-separated cities, e.g. "Denver, CO;Dallas, TX" '
                           '(default: icp.geography)')
+    sub.add_argument("--term", default="",
+                     help='Semicolon-separated searches instead of icp.industries, e.g. '
+                          '"аптека;клиника" or "medical equipment distributor"')
     sub.add_argument("--depth", type=int, default=30,
                      help="SERP depth (default: 30 — depth 100 costs 10x since Sept 2025)")
     sub.add_argument("--limit", type=int, default=100,
@@ -1566,6 +1637,12 @@ def main():
     sub.add_argument("social_action", nargs="?", default="list", choices=["list", "on", "off", "approve", "skip"])
     sub.add_argument("target", nargs="?", default="", help="A playbook's key, or a post's id")
     sub.set_defaults(func=cmd_social)
+
+    sub = subparsers.add_parser("telegram", help="Your Telegram bot: status | pair | run | once | drafts")
+    sub.add_argument("telegram_action", nargs="?", default="status",
+                     choices=["status", "pair", "run", "once", "drafts"])
+    sub.add_argument("--limit", type=int, default=50)
+    sub.set_defaults(func=cmd_telegram)
 
     sub = subparsers.add_parser("recommended", help="The service Sellbird recommends for each job, with its link")
     sub.set_defaults(func=cmd_recommended)

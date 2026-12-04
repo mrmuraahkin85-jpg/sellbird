@@ -20,6 +20,7 @@ from sellbird.email_style import (
     BREAKUP_MAX_WORDS, FIRST_EMAIL_MAX_WORDS, FOLLOW_UP_MAX_WORDS,
     style_problems, tidy, with_sign_off,
 )
+from sellbird import locale_cis
 from sellbird.humanize import humanize, humanizer_enabled
 from sellbird.integrations.mail_provider import NATIVE_PROVIDERS
 from sellbird.models.campaign import Campaign, EmailStep
@@ -305,6 +306,10 @@ class Writer:
             if not prospects_with_email:
                 return
 
+        # The language each prospect is written to in (writer.language; "auto"
+        # follows their website: Russian, Uzbek or English).
+        self._langs = {p.id: await self._language_of(p) for p in prospects_with_email}
+
         # Batch prospects into campaign groups (by industry/title for relevance)
         batches = self._group_prospects(prospects_with_email)
 
@@ -368,6 +373,22 @@ class Writer:
                 f"Writer: Campaign '{batch_name}' created with "
                 f"{len(sequence)} emails for {len(prospects)} prospects."
             )
+
+    async def _language_of(self, prospect) -> str:
+        """The language to write to this prospect in: writer.language, or with
+        "auto" (the default) the language Scout found on their website."""
+        setting = str(getattr(getattr(self.config, "writer", None), "language", "auto") or "auto")
+        domain = ""
+        if prospect.company_id:
+            try:
+                company = await self.state.get_company(prospect.company_id)
+                domain = getattr(company, "domain", "") or ""
+            except Exception:
+                domain = ""
+        if not domain and "@" in (prospect.email or ""):
+            domain = prospect.email.rsplit("@", 1)[1]
+        site = await locale_cis.site_language(getattr(self, "state", None), domain)
+        return locale_cis.resolve_language(setting, site)
 
     def _min_write_score(self) -> int:
         """channels.email.min_write_score, or 0 when the config has none."""
@@ -613,6 +634,7 @@ class Writer:
         rules = getattr(self, "email_rules", "")
         prompt += offer_block(self.config)
         prompt += operator_rules_block(rules)
+        prompt += locale_cis.writer_language_rule(await self._language_of(prospect))
         if rules:
             shape = (
                 "- Follow the OPERATOR'S EMAIL RULES above for this first email: its length,\n"
@@ -720,6 +742,8 @@ Pricing: {self.config.product.pricing}"""
         rules = getattr(self, "email_rules", "")
         prompt += offer_block(self.config)
         prompt += operator_rules_block(rules)
+        langs = getattr(self, "_langs", {}) or {}
+        prompt += locale_cis.writer_language_rule(langs.get(prospects[0].id, "en") if prospects else "en")
         if rules:
             shape = (
                 "- Email 1 is the first touch" + (
@@ -838,6 +862,7 @@ Return ONLY a JSON array of {length} item{"" if length == 1 else "s"} (no markdo
 
 Rewrite it so it breaks none of them. Keep its facts, its one question and every
 merge variable such as {{{{first_name}}}} exactly as written; add no fact, name or claim.
+Keep it in the language it is written in.
 Make it shorter, never longer: cut words instead of adding them. Plain text, no
 dash between words (use a period or a comma), no exclamation marks, no sign-off
 and no name at the end.
@@ -929,6 +954,10 @@ Return ONLY a JSON object: {{"subject": "...", "body": "..."}}"""
             # greet anyone by name.
             kind = "inbox-outreach" if prospect.is_company_inbox else "outreach"
             key = f"{industry}-{kind}"
+            # One template goes to a whole batch, so a batch has one language.
+            lang = (getattr(self, "_langs", {}) or {}).get(prospect.id, "en")
+            if lang != "en":
+                key += f"-{lang}"
 
             if key not in batches:
                 batches[key] = []

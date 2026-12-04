@@ -547,6 +547,10 @@ class ComplianceConfig(BaseModel):
     # Any wording that tells people they can opt out by replying. "" leaves it
     # off (and sellbird warns).
     opt_out_line: str = DEFAULT_OPT_OUT_LINE
+    # The opt-out line for an email written in another language, by its code
+    # ("ru", "uz", "uz-cyrl"). An email in a language not listed here gets
+    # opt_out_line.
+    opt_out_lines: dict[str, str] = {}
     # Companies this operator will never email: competitors, existing
     # customers, anyone under a legal hold, a partner you agreed not to
     # approach. An entry is an address ("jane@acme.example") or a domain
@@ -619,11 +623,16 @@ def compliance_of(config) -> ComplianceConfig:
     return found if isinstance(found, ComplianceConfig) else ComplianceConfig()
 
 
-def compliance_footer_lines(config) -> list[str]:
-    """The lines added under every cold email: address, then opt-out line."""
+def compliance_footer_lines(config, lang: str = "") -> list[str]:
+    """The lines added under every cold email: address, then opt-out line
+    (in the email's language when compliance.opt_out_lines has one)."""
     compliance = compliance_of(config)
+    opt_out = compliance.opt_out_line
+    lines_by_lang = getattr(compliance, "opt_out_lines", None) or {}
+    if lang and (lines_by_lang.get(lang) or "").strip():
+        opt_out = lines_by_lang[lang]
     return [line for line in (compliance.postal_address.strip(),
-                              compliance.opt_out_line.strip()) if line]
+                              (opt_out or "").strip()) if line]
 
 
 def compliance_notice(config) -> str:
@@ -780,6 +789,18 @@ class WriterConfig(BaseModel):
     # the length, follow-ups to someone stop the moment they reply, book a
     # meeting or opt out. 1 means a first email and no follow-ups.
     sequence_length: int = Field(default=3, ge=1)
+    # The language emails are written in: "auto" follows each company's
+    # website (Russian, Uzbek in Latin or Cyrillic script, else English);
+    # "ru", "uz", "uz-cyrl" or "en" writes every email in that one.
+    language: str = "auto"
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _known_language(cls, v):
+        v = str(v or "auto").strip().lower()
+        if v not in ("auto", "ru", "uz", "uz-cyrl", "en"):
+            raise ValueError('must be "auto", "ru", "uz", "uz-cyrl" or "en"')
+        return v
 
     @field_validator("email_rules", mode="before")
     @classmethod
@@ -905,6 +926,52 @@ class WebhookConfig(BaseModel):
     events: list[str] = []
 
 
+class TelegramConfig(BaseModel):
+    """A Telegram bot of your own (sellbird.telegram_channel), run with
+    `sellbird telegram run`. Off until you turn it on and put the bot's
+    token in .env as TELEGRAM_BOT_TOKEN.
+
+    Telegram lets a bot write only to people who pressed Start in it, so the
+    bot never writes to a business first. It does three things:
+    - your control panel: drafts waiting for you, replies, Telegram leads,
+      with Approve and Skip buttons (approve_from_telegram);
+    - a contact link for prospects: each cold email can carry a personal
+      t.me link to the bot (link_in_email); whoever presses Start is
+      recorded against that person and their messages come to you;
+    - Telegram messages for you to send yourself from your own account,
+      to businesses with a phone number, tracked until you mark them sent.
+    """
+    enabled: bool = False
+    # Chat ids that may use the control panel. Filled by `sellbird telegram
+    # pair`; anyone else who writes to the bot is treated as a prospect.
+    owner_chat_ids: list[int] = []
+    # Your Approve and Skip buttons in Telegram act like the dashboard's.
+    approve_from_telegram: bool = True
+    # Add a line with the person's own bot link under each cold email.
+    link_in_email: bool = True
+    # That line, by language; {link} is the person's link.
+    link_lines: dict[str, str] = {
+        "ru": "Удобнее в Telegram? Напишите сюда: {link}",
+        "uz": "Telegramda qulayroqmi? Shu yerga yozing: {link}",
+        "uz-cyrl": "Телеграмда қулайроқми? Шу ерга ёзинг: {link}",
+        "en": "Prefer Telegram? Message us here: {link}",
+    }
+    # What the bot says when someone presses Start, by language.
+    welcome: dict[str, str] = {
+        "ru": "Здравствуйте. Спасибо, что написали. Задайте вопрос здесь, и {name} ответит Вам лично.",
+        "uz": "Assalomu alaykum. Yozganingiz uchun rahmat. Savolingizni shu yerda qoldiring, {name} sizga shaxsan javob beradi.",
+        "uz-cyrl": "Ассалому алайкум. Ёзганингиз учун раҳмат. Саволингизни шу ерда қолдиринг, {name} сизга шахсан жавоб беради.",
+        "en": "Hello, and thanks for writing. Ask your question here and {name} will answer you personally.",
+    }
+    # Telegram messages Sellbird drafts each day for you to send by hand to
+    # businesses that have a phone number (0 = none).
+    manual_drafts_per_day: int = Field(default=10, ge=0, le=200)
+    # Never send you a notification in these hours (your time).
+    quiet_hours: TextQuietHours = TextQuietHours(start="22:00", end="08:00")
+    # For phone numbers written without a country code (998 = Uzbekistan).
+    default_country_code: str = "998"
+
+
 class SellbirdConfig(BaseModel):
     persona: PersonaConfig
     product: ProductConfig
@@ -919,6 +986,7 @@ class SellbirdConfig(BaseModel):
     texting: TextingConfig = TextingConfig()
     inbound: InboundConfig = InboundConfig()
     mentions: MentionsConfig = MentionsConfig()
+    telegram: TelegramConfig = TelegramConfig()
     # The file it was loaded from, so a running Sellbird can re-read the
     # sending mode from that same file (refresh_sending_mode).
     _source_path: str | None = PrivateAttr(default=None)
@@ -954,6 +1022,8 @@ class EnvConfig(BaseModel):
     m365_tenant_id: str = ""
     # Optional: only used when compliance.precleared.enabled is true.
     precleared_api_key: str = ""
+    # Your own Telegram bot (telegram.enabled), from @BotFather.
+    telegram_bot_token: str = ""
 
 
 def _format_validation_error(e: ValidationError) -> str:
@@ -1097,6 +1167,7 @@ def load_env() -> EnvConfig:
         m365_client_id=os.getenv("M365_CLIENT_ID", "").strip(),
         m365_tenant_id=os.getenv("M365_TENANT_ID", "").strip(),
         precleared_api_key=os.getenv("PRECLEARED_API_KEY", "").strip(),
+        telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
     )
     return env
 
